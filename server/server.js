@@ -7,8 +7,6 @@ const apiRoutes = require('./routes/api');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-const cors = require('cors');
-
 app.use(cors({
   origin: [
     'http://localhost:5173',
