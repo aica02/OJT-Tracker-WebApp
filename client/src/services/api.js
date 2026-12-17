@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+const API_BASE = import.meta.env.VITE_API_URL ;
 
 async function request(path, options = {}, timeoutMs = 15000) {
   const controller = new AbortController();
