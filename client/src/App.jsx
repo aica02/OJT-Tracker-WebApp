@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, AlertTriangle, Trash2, Info } from 'lucide-react';
 import { api } from './services/api';
 import { loadLocalState, saveLocalState, computeDashboard } from './services/storage';
 import BottomNav from './components/BottomNav';
@@ -20,11 +21,20 @@ export default function App() {
   const [state, setState] = useState(() => loadLocalState());
   const [online, setOnline] = useState(false);
   const [connecting, setConnecting] = useState(false);
-  const [toast, setToast] = useState('');
 
-  const showToast = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 2500);
+  // Typed toast: { msg: string, type: 'success' | 'warning' | 'danger' | 'info' }
+  const [toast, setToast] = useState(null);
+
+  // Global confirmation modal state
+  const [confirmDialog, setConfirmDialog] = useState(null);
+
+  const showToast = (msg, type = 'info') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 2600);
+  };
+
+  const askConfirm = ({ title, message, confirmText = 'Confirm', danger = false, onConfirm }) => {
+    setConfirmDialog({ title, message, confirmText, danger, onConfirm });
   };
 
   const commitState = (updater) => {
@@ -51,7 +61,7 @@ export default function App() {
 
       if (!anySucceeded) {
         setOnline(false);
-        if (manual) showToast('Offline — using local data');
+        if (manual) showToast('Offline — using local data', 'warning');
         return;
       }
 
@@ -72,12 +82,15 @@ export default function App() {
         const failedCount = [settingsRes, logsRes, expensesRes, journalsRes].filter(
           (r) => r.status === 'rejected'
         ).length;
-        showToast(failedCount > 0 ? `Synced (${failedCount} endpoint still loading)` : 'Synced with backend!');
+        showToast(
+          failedCount > 0 ? `Synced (${failedCount} endpoint still loading)` : 'Synced with backend!',
+          failedCount > 0 ? 'warning' : 'success'
+        );
       }
     } catch (err) {
       console.error('Sync failed:', err);
       setOnline(false);
-      if (manual) showToast('Offline — using local data');
+      if (manual) showToast('Offline — using local data', 'warning');
     } finally {
       setConnecting(false);
     }
@@ -96,70 +109,89 @@ export default function App() {
 
   const dashboard = useMemo(() => computeDashboard(state), [state]);
 
+  const executeClockOut = async () => {
+    const nowIso = new Date().toISOString();
+    const start = new Date(state.activeShift.clockIn);
+    const diffHours = Math.max(0.01, Number(((new Date(nowIso) - start) / (1000 * 60 * 60)).toFixed(2)));
+    const completed = {
+      ...state.activeShift,
+      clockOut: nowIso,
+      hours: diffHours,
+      status: 'completed'
+    };
+    commitState((prev) => ({
+      ...prev,
+      activeShift: null,
+      logs: [completed, ...prev.logs.filter((l) => l._id !== prev.activeShift?._id)]
+    }));
+    showToast(`Clocked out! +${diffHours} hrs`, 'success');
+    try {
+      await api.clockOut({ clockOut: nowIso });
+      syncFromServer();
+    } catch {}
+  };
+
   const handleClockToggle = async () => {
+    if (state.activeShift) {
+      askConfirm({
+        title: 'Clock out now?',
+        message: 'This will end your current shift and save your rendered hours.',
+        confirmText: 'Clock out',
+        danger: true,
+        onConfirm: executeClockOut
+      });
+      return;
+    }
+
     const nowIso = new Date().toISOString();
     const today = nowIso.split('T')[0];
-
-    if (state.activeShift) {
-      const start = new Date(state.activeShift.clockIn);
-      const diffHours = Math.max(0.01, Number(((new Date(nowIso) - start) / (1000 * 60 * 60)).toFixed(2)));
-      const completed = {
-        ...state.activeShift,
-        clockOut: nowIso,
-        hours: diffHours,
-        status: 'completed'
-      };
-      commitState((prev) => ({
-        ...prev,
-        activeShift: null,
-        logs: [completed, ...prev.logs.filter((l) => l._id !== prev.activeShift?._id)]
-      }));
-      showToast(`Clocked out! +${diffHours} hrs`);
-      try {
-        await api.clockOut({ clockOut: nowIso });
-        syncFromServer();
-      } catch {}
-    } else {
-      const newShift = {
-        _id: `local-${Date.now()}`,
-        date: today,
-        clockIn: nowIso,
-        clockOut: '',
-        hours: 0,
-        status: 'on-duty',
-        note: 'Active shift'
-      };
-      commitState((prev) => ({ ...prev, activeShift: newShift }));
-      showToast('Clocked in! Timer runs even offline.');
-      try {
-        await api.clockIn({ date: today, clockIn: nowIso });
-        syncFromServer();
-      } catch {}
-    }
+    const newShift = {
+      _id: `local-${Date.now()}`,
+      date: today,
+      clockIn: nowIso,
+      clockOut: '',
+      hours: 0,
+      status: 'on-duty',
+      note: 'Active shift'
+    };
+    commitState((prev) => ({ ...prev, activeShift: newShift }));
+    showToast('Clocked in! Timer runs even offline.', 'info');
+    try {
+      await api.clockIn({ date: today, clockIn: nowIso });
+      syncFromServer();
+    } catch {}
   };
 
   const handleAddPastLog = async (payload) => {
     const localLog = { _id: `local-${Date.now()}`, ...payload };
     commitState((prev) => ({ ...prev, logs: [localLog, ...prev.logs].sort((a, b) => b.date.localeCompare(a.date)) }));
-    showToast('Past log saved!');
+    showToast('Past log saved!', 'success');
     try {
       await api.addTimeLog(payload);
       syncFromServer();
     } catch {}
   };
 
-  const handleDeleteLog = async (id) => {
-    commitState((prev) => ({ ...prev, logs: prev.logs.filter((l) => l._id !== id) }));
-    showToast('Log removed');
-    if (!String(id).startsWith('local-')) {
-      try { await api.deleteTimeLog(id); } catch {}
-    }
+  const handleDeleteLog = (id, label = 'this time log') => {
+    askConfirm({
+      title: 'Delete time log?',
+      message: `Are you sure you want to remove ${label}? This cannot be undone.`,
+      confirmText: 'Delete',
+      danger: true,
+      onConfirm: async () => {
+        commitState((prev) => ({ ...prev, logs: prev.logs.filter((l) => l._id !== id) }));
+        showToast('Log removed', 'danger');
+        if (!String(id).startsWith('local-')) {
+          try { await api.deleteTimeLog(id); } catch {}
+        }
+      }
+    });
   };
 
   const handleAddExpense = async (payload) => {
     const localExp = { _id: `local-${Date.now()}`, ...payload };
     commitState((prev) => ({ ...prev, expenses: [localExp, ...prev.expenses] }));
-    showToast('Expense added!');
+    showToast('Expense added!', 'success');
     try {
       await api.addExpense(payload);
       syncFromServer();
@@ -171,7 +203,7 @@ export default function App() {
       ...prev,
       expenses: prev.expenses.map((e) => (e._id === id ? { ...e, ...payload } : e))
     }));
-    showToast('Expense updated!');
+    showToast('Expense updated!', 'success');
     if (!String(id).startsWith('local-')) {
       try {
         await api.updateExpense(id, payload);
@@ -180,35 +212,51 @@ export default function App() {
     }
   };
 
-  const handleDeleteExpense = async (id) => {
-    commitState((prev) => ({ ...prev, expenses: prev.expenses.filter((e) => e._id !== id) }));
-    showToast('Expense deleted');
-    if (!String(id).startsWith('local-')) {
-      try { await api.deleteExpense(id); } catch {}
-    }
+  const handleDeleteExpense = (id, label = 'this expense') => {
+    askConfirm({
+      title: 'Delete expense?',
+      message: `Remove ${label} from your allowance tracker?`,
+      confirmText: 'Delete',
+      danger: true,
+      onConfirm: async () => {
+        commitState((prev) => ({ ...prev, expenses: prev.expenses.filter((e) => e._id !== id) }));
+        showToast('Expense deleted', 'danger');
+        if (!String(id).startsWith('local-')) {
+          try { await api.deleteExpense(id); } catch {}
+        }
+      }
+    });
   };
 
   const handleAddJournal = async (payload) => {
     const localJ = { _id: `local-${Date.now()}`, ...payload, hasPhoto: Boolean(payload.photoUrl) };
     commitState((prev) => ({ ...prev, journals: [localJ, ...prev.journals] }));
-    showToast('Journal entry saved!');
+    showToast('Journal entry saved!', 'success');
     try {
       await api.addJournal(payload);
       syncFromServer();
     } catch {}
   };
 
-  const handleDeleteJournal = async (id) => {
-    commitState((prev) => ({ ...prev, journals: prev.journals.filter((j) => j._id !== id) }));
-    showToast('Entry removed');
-    if (!String(id).startsWith('local-')) {
-      try { await api.deleteJournal(id); } catch {}
-    }
+  const handleDeleteJournal = (id, label = 'this journal entry') => {
+    askConfirm({
+      title: 'Delete journal entry?',
+      message: `Remove ${label}? This cannot be undone.`,
+      confirmText: 'Delete',
+      danger: true,
+      onConfirm: async () => {
+        commitState((prev) => ({ ...prev, journals: prev.journals.filter((j) => j._id !== id) }));
+        showToast('Entry removed', 'danger');
+        if (!String(id).startsWith('local-')) {
+          try { await api.deleteJournal(id); } catch {}
+        }
+      }
+    });
   };
 
   const handleSaveSettings = async (patch) => {
     commitState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
-    showToast('Settings saved!');
+    showToast('Settings saved!', 'success');
     try {
       await api.updateSettings(patch);
     } catch {}
@@ -218,9 +266,53 @@ export default function App() {
     handleSaveSettings({ darkMode: !state.settings?.darkMode });
   };
 
+  const toastIcon = (type) => {
+    if (type === 'success') return <CheckCircle2 size={16} />;
+    if (type === 'warning') return <AlertTriangle size={16} />;
+    if (type === 'danger') return <Trash2 size={16} />;
+    return <Info size={16} />;
+  };
+
   return (
     <>
-      {toast && <div className="toast">{toast}</div>}
+      {toast && (
+        <div className={`toast toast-${toast.type}`} role="status" aria-live="polite">
+          {toastIcon(toast.type)}
+          <span>{toast.msg}</span>
+        </div>
+      )}
+
+      {confirmDialog && (
+        <div className="confirm-overlay" onClick={() => setConfirmDialog(null)}>
+          <div className="confirm-card" onClick={(e) => e.stopPropagation()}>
+            <h3 className="confirm-title">{confirmDialog.title}</h3>
+            <p className="confirm-msg">{confirmDialog.message}</p>
+            <div className="confirm-actions">
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ width: '100%' }}
+                onClick={() => setConfirmDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${confirmDialog.danger ? 'btn-danger' : 'btn-primary'}`}
+                style={{ width: '100%' }}
+                onClick={async () => {
+                  const fn = confirmDialog.onConfirm;
+                  setConfirmDialog(null);
+                  if (fn) await fn();
+                }}
+              >
+                {confirmDialog.confirmText}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="app-content">
         {tab === 'home' && (
           <Home
