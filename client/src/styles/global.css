@@ -90,28 +90,34 @@ body {
   margin: 16px 0 8px;
 }
 
+/* Keep date inputs contained and consistent with other inputs on iOS/mobile */
+input[type="date"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 46px;
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
 /* Let grid items shrink below their content so narrow phones don't overflow the card */
 .grid-2 > * {
   min-width: 0;
 }
 
-/* Stack two-column grids on very narrow phones (e.g. Journal week label + date) */
+/* Stack two-column grids on very narrow phones (must come AFTER .grid-2) */
 @media (max-width: 420px) {
   .grid-2 {
     grid-template-columns: 1fr;
   }
-}
-
-/* Keep date inputs contained within their card on mobile browsers */
-input[type="date"] {
-  width: 100%;
-  max-width: 100%;
-}
-
-.grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
 }
 
 .big-stat {
@@ -296,8 +302,6 @@ input[type="date"] {
 .nav-item.active {
   color: var(--accent-primary);
 }
-
-
 
 .sync-badge {
   display: inline-flex;
