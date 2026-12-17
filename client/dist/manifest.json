@@ -1,0 +1,9 @@
+{
+  "name": "OJT Tracker",
+  "short_name": "OJT Tracker",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f4ff",
+  "theme_color": "#6a52cf",
+  "description": "Mobile-first OJT hours, journal, and budget tracker"
+}

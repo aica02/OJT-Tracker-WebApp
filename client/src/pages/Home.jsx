@@ -1,13 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Clock, PlusCircle, Wifi, WifiOff, RefreshCw } from 'lucide-react';
 
 export default function Home({ data, online, connecting, onRefresh, onNavigate, onClockToggle }) {
   const [burst, setBurst] = useState(false);
+  const [greeting, setGreeting] = useState(() => timeBasedGreeting());
   const settings = data?.settings || { userName: 'Angelica', targetHours: 500, hoursPerDay: 8, dailyLimit: 177 };
   const completed = data?.completedHours ?? 0;
   const left = data?.hoursLeft ?? settings.targetHours;
   const pct = Math.min(100, Math.round((completed / settings.targetHours) * 100));
   const days = ['M', 'T', 'W', 'T', 'F'];
+
+  // Keeps the greeting in sync with real time if the app stays open across day parts
+  useEffect(() => {
+    const tick = () => setGreeting(timeBasedGreeting());
+    const id = setInterval(tick, 60000);
+    return () => clearInterval(id);
+  }, []);
+
+  function timeBasedGreeting() {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    if (hour < 21) return 'Good evening';
+    return 'Good evening';
+  }
 
   const handleClockClick = () => {
     setBurst(true);
@@ -19,7 +35,7 @@ export default function Home({ data, online, connecting, onRefresh, onNavigate, 
     <div>
       <div className="page-header">
         <div>
-          <p className="page-subtitle">Good morning</p>
+          <p className="page-subtitle">{greeting}</p>
           <h1 className="page-title">Hi, {settings.userName}</h1>
         </div>
         <div className="sync-controls">
@@ -52,7 +68,7 @@ export default function Home({ data, online, connecting, onRefresh, onNavigate, 
         <div className="progress-track">
           <div className="progress-fill" style={{ width: `${pct}%` }} />
         </div>
-        <p className="list-sub">{left} hrs left • About {data?.workingDaysLeft ?? 0} working days at {settings.hoursPerDay} hrs a day</p>
+        <p className="list-sub">{left} hrs left • About {data?.workingDaysLeft ?? 0} working days at {settings.hoursPerDay} hrs a day{data?.estimatedFinishDate ? ` • Est. finish: ${data.estimatedFinishDate}` : ''}</p>
 
         <div className="week-strip">
           {days.map((d, idx) => (

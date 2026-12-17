@@ -90,6 +90,24 @@ body {
   margin: 16px 0 8px;
 }
 
+/* Let grid items shrink below their content so narrow phones don't overflow the card */
+.grid-2 > * {
+  min-width: 0;
+}
+
+/* Stack two-column grids on very narrow phones (e.g. Journal week label + date) */
+@media (max-width: 420px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Keep date inputs contained within their card on mobile browsers */
+input[type="date"] {
+  width: 100%;
+  max-width: 100%;
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;

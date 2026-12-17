@@ -47,7 +47,30 @@ router.get('/dashboard', async (req, res) => {
       .reduce((sum, l) => sum + (Number(l.hours) || 0), 0);
 
     const hoursLeft = Math.max(0, settings.targetHours - completedHours);
-    const workingDaysLeft = Math.ceil(hoursLeft / (settings.hoursPerDay || 8));
+    const hoursPerDay = settings.hoursPerDay || 8;
+    const holidays = settings.holidays || [];
+
+    // Working days left = Mon–Fri days actually rendered (weekends + holidays excluded).
+    const isWeekend = (d) => { const day = d.getDay(); return day === 0 || day === 6; };
+    const isHoliday = (d) => holidays.includes(d.toISOString().split('T')[0]);
+    const isWorkingDay = (d) => !isWeekend(d) && !isHoliday(d);
+    const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+    const needed = hoursLeft > 0 ? Math.ceil(hoursLeft / hoursPerDay) : 0;
+    const workingDaysLeft = needed;
+    let estimatedFinishDate = null;
+    if (needed > 0) {
+      let cursor = new Date();
+      cursor.setHours(0, 0, 0, 0);
+      let counted = 0;
+      for (let i = 0; i < 366; i += 1) {
+        if (isWorkingDay(cursor)) {
+          counted += 1;
+          if (counted === needed) { estimatedFinishDate = cursor.toISOString().split('T')[0]; break; }
+        }
+        cursor = addDays(cursor, 1);
+      }
+    }
 
     const activeShift = logs.find(l => l.status === 'on-duty') || null;
     const totalSpent = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
@@ -64,6 +87,7 @@ router.get('/dashboard', async (req, res) => {
       completedHours: Number(completedHours.toFixed(2)),
       hoursLeft: Number(hoursLeft.toFixed(2)),
       workingDaysLeft,
+      estimatedFinishDate,
       activeShift,
       totalSpent: Number(totalSpent.toFixed(2)),
       allowanceLeft: Number(allowanceLeft.toFixed(2)),

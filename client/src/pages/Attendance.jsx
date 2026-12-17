@@ -23,7 +23,7 @@ export default function Attendance({ data, logs, onBack }) {
       <div className="card" style={{ marginTop: 14 }}>
         <p className="stat-label">Remaining</p>
         <div className="big-stat" style={{ fontSize: 26 }}>{data?.hoursLeft ?? 0} hrs left</div>
-        <p className="list-sub">About {data?.workingDaysLeft ?? 0} working days remaining</p>
+        <p className="list-sub">About {data?.workingDaysLeft ?? 0} working days remaining{data?.estimatedFinishDate ? ` • Est. finish: ${data.estimatedFinishDate}` : ''}</p>
       </div>
 
       <p className="section-label">Recent</p>

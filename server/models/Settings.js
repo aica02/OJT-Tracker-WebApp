@@ -6,6 +6,7 @@ const settingsSchema = new mongoose.Schema({
   hoursPerDay: { type: Number, default: 8 },
   weeklyAllowance: { type: Number, default: 2000 },
   dailyLimit: { type: Number, default: 177 },
+  holidays: [{ type: String, default: [] }],
   darkMode: { type: Boolean, default: false },
   warnings: {
     at50: { type: Boolean, default: true },
